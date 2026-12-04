@@ -1,0 +1,264 @@
+// Starfall Survey — startup and the fixed-step main loop. Wires the system,
+// ship, scanner, mission, renderer, HUD, audio and input together.
+import { CONFIG } from './config.js';
+import { createSystem, distance } from './system.js';
+import { createShip, updateShip } from './ship.js';
+import { createScan, tryStartScan, updateScan, cancelScan } from './scan.js';
+import {
+  createMission, addLog, addCargo, recordDiscovery, missionTick,
+  endMission, resetMission,
+} from './mission.js';
+import {
+  drawWorld, createCamera, updateCamera, createParticles,
+  spawnBurst, updateParticles,
+} from './render.js';
+import {
+  drawHUD, drawTitle, drawDebrief, createFloaters, addFloater,
+  updateFloaters, createBanner, showBanner,
+} from './hud.js';
+import {
+  createAudio, unlockAudio, playScanPulse, playCollect, playThud,
+  playDiscoveryHorn, playTick, setEngine,
+} from './audio.js';
+import {
+  createInput, attachInput, thrustVector, takePressed, clickedButton,
+  resetButtons,
+} from './input.js';
+import { applyShot } from './shots.js';
+
+const STEP = 1 / 60;
+
+function createGame(canvas) {
+  const system = createSystem();
+  const game = {
+    canvas,
+    ctx: canvas.getContext('2d'),
+    system,
+    ship: createShip(),
+    scan: createScan(),
+    mission: createMission(),
+    camera: createCamera(),
+    particles: createParticles(),
+    floaters: createFloaters(),
+    banner: createBanner(),
+    input: createInput(),
+    audio: createAudio(),
+    time: 0,
+    shotMode: null,
+    lastTickSecond: -1,
+  };
+  attachInput(game.input, canvas);
+  return game;
+}
+
+function resetGame(game) {
+  game.system = createSystem();
+  game.ship = createShip();
+  game.scan = createScan();
+  resetMission(game.mission);
+  game.particles.length = 0;
+  game.floaters.length = 0;
+  game.banner.text = '';
+  game.camera.x = game.ship.x;
+  game.camera.y = game.ship.y;
+}
+
+function startMission(game) {
+  game.mission.phase = 'playing';
+  addLog(game.mission, 'Departed Meridian Station.');
+}
+
+function syncMissionDerived(game) {
+  game.mission.hullIntact = game.ship.hull >= CONFIG.hullMax;
+  game.mission.fuelLeft = game.ship.fuel;
+}
+
+function update(game, dt) {
+  const { mission, ship, scan, input, audio } = game;
+  game.time += dt;
+  syncMissionDerived(game);
+
+  // Global one-shot keys, handled before the phase switch.
+  if (takePressed(input, 'mute')) {
+    audio.muted = !audio.muted;
+    if (audio.muted) setEngine(audio, false, 0);
+  }
+  if (takePressed(input, 'restart')) {
+    resetGame(game);
+    return;
+  }
+  // One click per frame, read once against last frame's registered buttons.
+  const clicked = clickedButton(input);
+
+  if (mission.phase === 'title') {
+    if (takePressed(input, 'confirm') || clicked === 'launch') {
+      unlockAudio(audio);
+      startMission(game);
+    }
+    return;
+  }
+
+  if (mission.phase === 'debrief') {
+    if (takePressed(input, 'restart') || clicked === 'again') {
+      resetGame(game);
+    }
+    return;
+  }
+
+  if (takePressed(input, 'pause')) {
+    mission.paused = !mission.paused;
+  }
+  if (mission.paused) {
+    setEngine(audio, false, 0);
+    return;
+  }
+
+  missionTick(mission, dt);
+  if (mission.phase === 'debrief') return;
+
+  // Countdown tick in the last ten seconds.
+  const whole = Math.ceil(mission.clock);
+  if (mission.clock <= 10 && whole !== game.lastTickSecond) {
+    game.lastTickSecond = whole;
+    playTick(audio);
+  }
+
+  const thrust = thrustVector(input);
+  updateShip(ship, thrust, dt, game.system, {
+    onAsteroidHit: (rock) => {
+      spawnBurst(game.particles, rock.x, rock.y, '#ff9a3d', 16);
+      playThud(audio);
+      addLog(mission, 'Asteroid hit — hull −12');
+      addCargo(mission, 'Ferrite', CONFIG.asteroidFerrite, 6);
+      addFloater(game.floaters, ship.x, ship.y - 30, '−12 HULL  +2 Ferrite', '#ff9a6a');
+      if (!ship.alive) {
+        cancelScan(scan);
+        syncMissionDerived(game);
+        endMission(mission, 'hull lost');
+      }
+    },
+    onFuelCell: (cell) => {
+      playCollect(audio);
+      addLog(mission, 'Fuel cell recovered — fuel +30');
+      addFloater(game.floaters, ship.x, ship.y - 30, '+30 FUEL', '#7ee2a0');
+    },
+    onHullLost: () => {},
+  });
+
+  if (takePressed(input, 'scan') || clicked === 'scan-btn') {
+    if (tryStartScan(scan, ship, game.system)) {
+      playScanPulse(audio);
+      const t = scan.target;
+      addLog(mission, `Scanning ${t.name || t.id}…`);
+    }
+  }
+
+  updateScan(scan, ship, game.system, dt, Math.random(), {
+    onSurveyed: (planet, units) => {
+      addCargo(mission, planet.resource, units, planet.value);
+      recordDiscovery(mission, {
+        kind: 'planet',
+        name: planet.name,
+        detail: `${planet.resource} ×${units}`,
+        points: units * planet.value,
+      });
+      addLog(mission, `Surveyed ${planet.name} — ${planet.resource} ×${units}`);
+      addFloater(game.floaters, ship.x, ship.y - 34, `+${units} ${planet.resource}`, '#7ee2a0');
+      showBanner(game.banner, 'DISCOVERY', `${planet.name} surveyed — ${planet.resource} ×${units}`, game.time);
+      playCollect(audio);
+      playDiscoveryHorn(audio);
+    },
+    onSalvage: () => {
+      mission.relic = true;
+      recordDiscovery(mission, {
+        kind: 'relic',
+        name: 'SS MERIDIAN WRECK',
+        detail: 'Relic Shards ×1',
+        points: CONFIG.relicBonus,
+      });
+      addLog(mission, 'Salvaged Relic Shards from SS Meridian Wreck');
+      addFloater(game.floaters, ship.x, ship.y - 34, '+150 RELIC', '#ffd76a');
+      showBanner(game.banner, 'SALVAGE', 'Relic Shards recovered — +150', game.time);
+      playDiscoveryHorn(audio);
+    },
+    log: (text) => addLog(mission, text),
+  });
+
+  // Early return: hold Enter near the station to settle up now.
+  const nearStation = distance(ship.x, ship.y, game.system.station.x, game.system.station.y)
+    < game.system.station.radius + 120;
+  if (nearStation && (takePressed(input, 'confirm') || clicked === 'return-btn')) {
+    syncMissionDerived(game);
+    endMission(mission, 'returned early');
+    return;
+  }
+
+  updateParticles(game.particles, dt);
+  updateFloaters(game.floaters, dt);
+  updateCamera(game.camera, ship, CONFIG.canvasWidth, CONFIG.canvasHeight);
+  setEngine(audio, ship.thrusting, ship.thrustPower);
+}
+
+function render(game) {
+  const { ctx } = game;
+  resetButtons(game.input);
+  if (game.mission.phase === 'title') {
+    drawWorld(ctx, game, game.time);
+    drawTitle(ctx, game, game.input, game.time);
+  } else if (game.mission.phase === 'debrief') {
+    drawWorld(ctx, game, game.time);
+    drawDebrief(ctx, game, game.input);
+  } else {
+    drawWorld(ctx, game, game.time);
+    drawHUD(ctx, game, game.time);
+  }
+}
+
+function boot() {
+  const canvas = document.getElementById('game');
+  const game = createGame(canvas);
+  const params = new URLSearchParams(window.location.search);
+  const shot = params.get('shot');
+  if (shot) {
+    game.shotMode = shot;
+    applyShot(game, shot);
+    game.time = 12;
+    if (game.cameraOverride) {
+      game.camera.x = game.cameraOverride.x;
+      game.camera.y = game.cameraOverride.y;
+    } else {
+      game.camera.x = game.ship.x - CONFIG.canvasWidth / 2;
+      game.camera.y = game.ship.y - CONFIG.canvasHeight / 2;
+    }
+  }
+
+  // Headless walkthrough hooks: step the real update without rAF.
+  window.__game = game;
+  window.__step = (n) => {
+    for (let i = 0; i < n; i++) update(game, STEP);
+    render(game);
+  };
+  window.__render = () => render(game);
+
+  let acc = 0;
+  let last = performance.now();
+  function frame(now) {
+    const elapsed = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (!game.shotMode) {
+      acc += elapsed;
+      while (acc >= STEP) {
+        update(game, STEP);
+        acc -= STEP;
+      }
+      render(game);
+    } else {
+      render(game);
+    }
+    requestAnimationFrame(frame);
+  }
+  render(game);
+  requestAnimationFrame(frame);
+}
+
+boot();
