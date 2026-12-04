@@ -13,6 +13,7 @@ export function createShip() {
     fuel: CONFIG.fuelMax,
     hull: CONFIG.hullMax,
     thrusting: false,
+    thrustLocked: false,
     thrustPower: 0,
     alive: true,
     spawnX: 600,
@@ -25,8 +26,13 @@ export function createShip() {
 export function updateShip(ship, input, dt, system, events) {
   if (!ship.alive) return;
 
+  // Hysteresis lock (S-9): once the tank hits empty, thrust stays off
+  // until solar has banked thrustResumeFuel — fuel 0 means drift only,
+  // no flicker-thrust on the solar trickle.
+  if (ship.fuel <= 0) ship.thrustLocked = true;
+
   const mag = Math.hypot(input.ax, input.ay);
-  ship.thrusting = mag > 0.1 && ship.fuel > 0;
+  ship.thrusting = mag > 0.1 && ship.fuel > 0 && !ship.thrustLocked;
   if (ship.thrusting) {
     const nx = input.ax / mag;
     const ny = input.ay / mag;
@@ -34,6 +40,7 @@ export function updateShip(ship, input, dt, system, events) {
     ship.vy += ny * CONFIG.thrustAccel * dt;
     ship.thrustPower = Math.min(1, mag);
     ship.fuel = Math.max(0, ship.fuel - CONFIG.fuelBurnPerSecond * dt);
+    if (ship.fuel <= 0) ship.thrustLocked = true;
   } else {
     ship.thrustPower = 0;
   }
@@ -94,6 +101,12 @@ export function updateShip(ship, input, dt, system, events) {
       ship.fuel = Math.min(CONFIG.fuelMax, ship.fuel + CONFIG.fuelCellBonus);
       if (events.onFuelCell) events.onFuelCell(cell);
     }
+  }
+
+  // Solar trickle (and any fuel-cell pickup above) can bank enough to
+  // release the thrust lock; station refuel in main.js tops up the same way.
+  if (ship.thrustLocked && ship.fuel >= CONFIG.thrustResumeFuel) {
+    ship.thrustLocked = false;
   }
 }
 

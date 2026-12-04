@@ -265,6 +265,16 @@ export function drawHUD(ctx, game, time) {
   drawLog(ctx, mission, logTop);
   drawMinimap(ctx, system, ship);
   drawHints(ctx, mission);
+  // S-9 thrust-lock indicator: below the bars, only while the lock holds
+  // (fuel hit 0 and solar/cells have not yet banked thrustResumeFuel).
+  // y=110 clears LOW FUEL (66), HULL CRITICAL (88) and the RETURN button
+  // (700) — the bottom placement was hidden behind the button near station.
+  if (ship.thrustLocked) {
+    ctx.fillStyle = '#ffb347';
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('THRUST LOCKED — RECHARGING', 640, 110);
+  }
   // Station refuel indicator: above the hints bar, only while topping up.
   const nearStation = distance(ship.x, ship.y, system.station.x, system.station.y)
     < system.station.radius + 60;

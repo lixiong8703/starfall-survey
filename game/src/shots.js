@@ -5,6 +5,14 @@ import { CONFIG } from './config.js';
 import { addFloater, showBanner } from './hud.js';
 import { addLog, recordDiscovery, endMission } from './mission.js';
 
+// Log one line stamped at its own mission moment (S-10): addLog stamps
+// from mission.elapsed, so each entry gets its narrative time here and the
+// caller restores the stage's elapsed afterwards.
+function logAt(mission, elapsed, text) {
+  mission.elapsed = elapsed;
+  addLog(mission, text);
+}
+
 function stageSurveyed(game, planetId, resource, units, value) {
   const planet = game.system.planets.find((p) => p.id === planetId);
   planet.surveyed = true;
@@ -33,9 +41,10 @@ function stageCover(game) {
   ship.hull = 100;
   stageSurveyed(game, 'VESK', 'Ferrite', 18, 6);
   stageSurveyed(game, 'TARN', 'Helium-3', 22, 12);
-  addLog(mission, 'Departed Meridian Station.');
-  addLog(mission, 'Surveyed VESK — Ferrite ×18');
-  addLog(mission, 'Surveyed TARN — Helium-3 ×22');
+  logAt(mission, 12, 'Departed Meridian Station.');
+  logAt(mission, 64, 'Surveyed VESK — Ferrite ×18');
+  logAt(mission, 108, 'Surveyed TARN — Helium-3 ×22');
+  mission.elapsed = 108;
 }
 
 function stageScan(game) {
@@ -56,10 +65,11 @@ function stageScan(game) {
   scan.targetKind = 'planet';
   scan.progress = 0.65;
   scan.seconds = 0.78;
-  addLog(mission, 'Departed Meridian Station.');
-  addLog(mission, 'Surveyed VESK — Ferrite ×18');
-  addLog(mission, 'Surveyed TARN — Helium-3 ×22');
-  addLog(mission, 'Scanning ILYA…');
+  logAt(mission, 12, 'Departed Meridian Station.');
+  logAt(mission, 64, 'Surveyed VESK — Ferrite ×18');
+  logAt(mission, 108, 'Surveyed TARN — Helium-3 ×22');
+  logAt(mission, 175, 'Scanning ILYA…');
+  mission.elapsed = 175;
   addFloater(game.floaters, ship.x - 40, ship.y - 60, '+12 Water Ice', '#7ee2a0');
 }
 
@@ -106,10 +116,11 @@ function stageDeep(game) {
       size: 2.5,
     });
   }
-  addLog(mission, 'Surveyed KORVAX — Obsidian Glass ×20');
-  addLog(mission, 'Asteroid hit — hull −12');
-  addLog(mission, 'Wreck signal triangulated');
-  addLog(mission, 'Fuel low — refuel at Meridian.');
+  logAt(mission, 150, 'Surveyed KORVAX — Obsidian Glass ×20');
+  logAt(mission, 210, 'Asteroid hit — hull −12');
+  logAt(mission, 252, 'Wreck signal triangulated');
+  logAt(mission, 290, 'Fuel low — refuel at Meridian.');
+  mission.elapsed = 252;
   showBanner(game.banner, 'LOW FUEL', 'Meridian Station refuels free', 0, 9999);
 }
 
@@ -131,14 +142,15 @@ function stageDebrief(game) {
   });
   mission.hullIntact = false;
   mission.fuelLeft = 40;
-  addLog(mission, 'Departed Meridian Station.');
-  addLog(mission, 'Surveyed VESK — Ferrite ×18');
-  addLog(mission, 'Surveyed TARN — Helium-3 ×22');
-  addLog(mission, 'Surveyed ILYA — Water Ice ×12');
-  addLog(mission, 'Surveyed KORVAX — Obsidian Glass ×20');
-  addLog(mission, 'Surveyed THRENODY — Bio Spores ×15');
-  addLog(mission, 'Salvaged Relic Shards from SS Meridian Wreck');
-  addLog(mission, 'Wreck signal triangulated');
+  logAt(mission, 12, 'Departed Meridian Station.');
+  logAt(mission, 64, 'Surveyed VESK — Ferrite ×18');
+  logAt(mission, 108, 'Surveyed TARN — Helium-3 ×22');
+  logAt(mission, 150, 'Surveyed ILYA — Water Ice ×12');
+  logAt(mission, 210, 'Surveyed KORVAX — Obsidian Glass ×20');
+  logAt(mission, 250, 'Surveyed THRENODY — Bio Spores ×15');
+  logAt(mission, 290, 'Salvaged Relic Shards from SS Meridian Wreck');
+  logAt(mission, 330, 'Wreck signal triangulated');
+  mission.elapsed = 360;
   endMission(mission, 'time up');
 }
 

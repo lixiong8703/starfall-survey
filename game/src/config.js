@@ -13,6 +13,9 @@ export const CONFIG = {
   damping: 0.995,
   fuelMax: 100,
   fuelBurnPerSecond: 3.5,
+  // Hysteresis lock (S-9): once the tank hits empty, thrust stays locked
+  // until solar has banked this much fuel again — fuel 0 means drift only.
+  thrustResumeFuel: 10,
   stationRefuelPerSecond: 25,
   solarPerSecond: 1.5,
   solarNearStarPerSecond: 3.0,
