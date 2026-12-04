@@ -5,7 +5,7 @@ import { CONFIG } from './config.js';
 import { drawShip } from './ship.js';
 
 export function createCamera() {
-  return { x: 520, y: 120 };
+  return { x: 600, y: 150 };
 }
 
 export function updateCamera(camera, ship, width, height) {

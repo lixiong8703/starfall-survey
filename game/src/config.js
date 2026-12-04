@@ -13,6 +13,7 @@ export const CONFIG = {
   damping: 0.995,
   fuelMax: 100,
   fuelBurnPerSecond: 3.5,
+  stationRefuelPerSecond: 25,
   solarPerSecond: 1.5,
   solarNearStarPerSecond: 3.0,
   solarNearStarRange: 900,

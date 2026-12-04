@@ -95,6 +95,12 @@ function drawBars(ctx, ship, time) {
 }
 
 function drawClockAndCargo(ctx, mission, system) {
+  const resources = Object.keys(mission.cargo);
+  const bottom = 122 + resources.length * 20 + 24;
+  // Translucent backplate: background stars must not read as specks in text.
+  ctx.fillStyle = 'rgba(2, 8, 18, 0.6)';
+  ctx.fillRect(968, 8, 300, bottom - 12);
+
   ctx.textAlign = 'right';
   ctx.fillStyle = '#cfe0f0';
   ctx.font = 'bold 12px system-ui, sans-serif';
@@ -110,7 +116,6 @@ function drawClockAndCargo(ctx, mission, system) {
   ctx.font = 'bold 26px monospace';
   ctx.fillText(`${mission.credits} cr`, 1260, 100);
 
-  const resources = Object.keys(mission.cargo);
   ctx.font = 'bold 13px monospace';
   resources.forEach((name, i) => {
     ctx.fillStyle = '#cfe0f0';
@@ -126,7 +131,7 @@ function drawClockAndCargo(ctx, mission, system) {
   ctx.font = 'bold 12px system-ui, sans-serif';
   ctx.textAlign = 'right';
   ctx.fillText(`SURVEYED ${surveyed}/6`, 1260, 122 + resources.length * 20 + 4);
-  return 122 + resources.length * 20 + 24;
+  return bottom;
 }
 
 function drawLog(ctx, mission, topY) {
@@ -186,7 +191,10 @@ function drawMinimap(ctx, system, ship) {
     ctx.fillStyle = '#ffd76a';
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('?', px(system.wreck.x), py(system.wreck.y) + 4);
+    // Clamp inside the panel: the wreck sits near the map's bottom edge.
+    const qx = Math.max(x + 10, Math.min(x + w - 10, px(system.wreck.x)));
+    const qy = Math.max(y + 32, Math.min(y + h - 12, py(system.wreck.y)));
+    ctx.fillText('?', qx, qy + 4);
   }
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
@@ -257,6 +265,15 @@ export function drawHUD(ctx, game, time) {
   drawLog(ctx, mission, logTop);
   drawMinimap(ctx, system, ship);
   drawHints(ctx, mission);
+  // Station refuel indicator: above the hints bar, only while topping up.
+  const nearStation = distance(ship.x, ship.y, system.station.x, system.station.y)
+    < system.station.radius + 60;
+  if (nearStation && ship.fuel < CONFIG.fuelMax) {
+    ctx.fillStyle = '#7ee2a0';
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('REFUELING…', 640, 800 - 48);
+  }
   drawActionButtons(ctx, game, game.input);
 
   for (const f of floaters) {
@@ -416,7 +433,7 @@ export function drawDebrief(ctx, game, input) {
   ctx.fillText('DISCOVERIES', 380, 470);
   ctx.font = '14px monospace';
   mission.discoveries.forEach((d, i) => {
-    const y = 494 + i * 22;
+    const y = 494 + i * 20;
     ctx.fillStyle = '#dbe7f2';
     ctx.fillText(`${d.name} — ${d.detail}`, 380, y);
     ctx.fillStyle = '#ffd76a';
@@ -425,16 +442,23 @@ export function drawDebrief(ctx, game, input) {
     ctx.textAlign = 'left';
   });
 
+  // Full discovery log, two columns of four: all 8 entries fit above the
+  // FLY AGAIN button (last row 726 < 736) instead of clipping to the last 4.
+  const logEntries = mission.log.slice(-8);
+  const logTop = 494 + mission.discoveries.length * 20 + 14;
   ctx.fillStyle = '#9fc4e8';
   ctx.font = 'bold 14px system-ui, sans-serif';
-  ctx.fillText('DISCOVERY LOG', 380, 494 + mission.discoveries.length * 22 + 16);
-  ctx.font = '13px system-ui, sans-serif';
-  mission.log.slice(-4).forEach((entry, i) => {
-    const y = 494 + mission.discoveries.length * 22 + 40 + i * 20;
+  ctx.fillText('DISCOVERY LOG', 380, logTop);
+  ctx.font = '12px system-ui, sans-serif';
+  logEntries.forEach((entry, i) => {
+    const col = i < 4 ? 0 : 1;
+    const row = i % 4;
+    const x = col === 0 ? 380 : 656;
+    const y = logTop + 24 + row * 18;
     ctx.fillStyle = '#7ee2a0';
-    ctx.fillText(entry.t, 380, y);
+    ctx.fillText(entry.t, x, y);
     ctx.fillStyle = '#dbe7f2';
-    ctx.fillText(fitText(ctx, entry.text, 480), 448, y);
+    ctx.fillText(fitText(ctx, entry.text, col === 0 ? 208 : 192), x + 56, y);
   });
 
   const bw = 260;

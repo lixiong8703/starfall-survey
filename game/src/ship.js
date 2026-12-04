@@ -5,8 +5,8 @@ import { distance } from './system.js';
 
 export function createShip() {
   return {
-    x: 520,
-    y: 120,
+    x: 600,
+    y: 150,
     vx: 0,
     vy: 0,
     angle: -Math.PI / 2,
@@ -15,8 +15,8 @@ export function createShip() {
     thrusting: false,
     thrustPower: 0,
     alive: true,
-    spawnX: 520,
-    spawnY: 120,
+    spawnX: 600,
+    spawnY: 150,
   };
 }
 

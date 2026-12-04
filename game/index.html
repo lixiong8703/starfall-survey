@@ -18,8 +18,11 @@
   }
   #game {
     display: block;
-    width: 1280px;
-    height: 800px;
+    /* Scale to the viewport, keep the 1280x800 internal frame: small
+       windows see the whole canvas instead of a cropped corner. Mouse
+       input already maps through getBoundingClientRect, so clicks track. */
+    width: min(1280px, 100vw);
+    height: auto;
     background: #04060f;
     image-rendering: auto;
   }

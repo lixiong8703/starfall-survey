@@ -6,20 +6,23 @@ import {
   NEBULAE, STARFIELD_COUNT,
 } from './config.js';
 
-// mulberry32: small deterministic PRNG. Same seed, same system, every run.
-export function mulberry32(seed) {
+// splitmix32: small deterministic PRNG. Same seed, same system, every run.
+// (Stateless counter + two xor-multiply finalizer rounds; no shared state
+// between calls beyond the counter, so two runs from one seed agree.)
+export function splitmix32(seed) {
   let a = seed >>> 0;
   return function next() {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    a = (a + 0x9e3779b9) >>> 0;
+    let z = a;
+    z = Math.imul(z ^ (z >>> 16), 0x21f0aaad);
+    z = Math.imul(z ^ (z >>> 15), 0x735a2d97);
+    z = (z ^ (z >>> 15)) >>> 0;
+    return z / 4294967296;
   };
 }
 
 export function createSystem() {
-  const rand = mulberry32(CONFIG.seed);
+  const rand = splitmix32(CONFIG.seed);
 
   const stars = [];
   for (let i = 0; i < STARFIELD_COUNT; i++) {

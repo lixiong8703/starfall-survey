@@ -7,15 +7,23 @@ import {
   cpSync, existsSync, mkdirSync, readFileSync, readdirSync,
   rmSync, statSync, writeFileSync,
 } from 'node:fs';
+import type { Dirent } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
+// Named comparator, not an inline closure: directory entries are copied in
+// sorted name order, so the output tree — and therefore the dossier built
+// from it — is byte-identical on every run. Any future change to the
+// traversal order must keep this deterministic property.
+function byName(a: Dirent, b: Dirent): number {
+  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+}
+
 function copyTree(src, dest) {
-  const entries = readdirSync(src, { withFileTypes: true })
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const entries = readdirSync(src, { withFileTypes: true }).sort(byName);
   mkdirSync(dest, { recursive: true });
   for (const entry of entries) {
     const from = join(src, entry.name);

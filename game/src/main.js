@@ -99,6 +99,9 @@ function update(game, dt) {
   }
 
   if (mission.phase === 'debrief') {
+    // Confirm means nothing on the debrief screen; discard it so a stray
+    // Enter mashed here cannot auto-launch the next mission after restart.
+    takePressed(input, 'confirm');
     if (takePressed(input, 'restart') || clicked === 'again') {
       resetGame(game);
     }
@@ -109,6 +112,7 @@ function update(game, dt) {
     mission.paused = !mission.paused;
   }
   if (mission.paused) {
+    takePressed(input, 'confirm');
     setEngine(audio, false, 0);
     return;
   }
@@ -131,19 +135,35 @@ function update(game, dt) {
       addLog(mission, 'Asteroid hit — hull −12');
       addCargo(mission, 'Ferrite', CONFIG.asteroidFerrite, 6);
       addFloater(game.floaters, ship.x, ship.y - 30, '−12 HULL  +2 Ferrite', '#ff9a6a');
-      if (!ship.alive) {
-        cancelScan(scan);
-        syncMissionDerived(game);
-        endMission(mission, 'hull lost');
-      }
     },
     onFuelCell: (cell) => {
       playCollect(audio);
       addLog(mission, 'Fuel cell recovered — fuel +30');
       addFloater(game.floaters, ship.x, ship.y - 30, '+30 FUEL', '#7ee2a0');
     },
-    onHullLost: () => {},
+    // ship.js fires this after setting alive=false, so hull-zero settles here.
+    onHullLost: () => {
+      if (mission.phase !== 'playing') return;
+      cancelScan(scan);
+      syncMissionDerived(game);
+      endMission(mission, 'hull lost');
+    },
   });
+
+  // A hull-zero settle inside updateShip ends the mission; nothing after
+  // this point (scan, early return, particles) may run for a dead ship.
+  if (mission.phase === 'debrief') return;
+
+  // Meridian Station refuels free: within station radius + 60, fuel tops up.
+  const atStation = distance(ship.x, ship.y, game.system.station.x, game.system.station.y)
+    < game.system.station.radius + 60;
+  if (atStation && ship.fuel < CONFIG.fuelMax) {
+    ship.fuel = Math.min(
+      CONFIG.fuelMax,
+      ship.fuel + CONFIG.stationRefuelPerSecond * dt,
+    );
+    syncMissionDerived(game);
+  }
 
   if (takePressed(input, 'scan') || clicked === 'scan-btn') {
     if (tryStartScan(scan, ship, game.system)) {
@@ -184,9 +204,12 @@ function update(game, dt) {
     log: (text) => addLog(mission, text),
   });
 
-  // Early return: hold Enter near the station to settle up now.
+  // Early return: hold Enter near the station to settle up now. A confirm
+  // pressed anywhere else must not linger into a later visit, so discard it
+  // unless the ship is in return range right now.
   const nearStation = distance(ship.x, ship.y, game.system.station.x, game.system.station.y)
     < game.system.station.radius + 120;
+  if (!nearStation) takePressed(input, 'confirm');
   if (nearStation && (takePressed(input, 'confirm') || clicked === 'return-btn')) {
     syncMissionDerived(game);
     endMission(mission, 'returned early');
