@@ -1,8 +1,8 @@
 # Starfall Survey
 
-[![Bounty](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
-[![Rank](https://make.fun/badge/lixiong8703/starfall-survey/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
-[![Reward](https://make.fun/badge/lixiong8703/starfall-survey/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
+[![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/lixiong8703/starfall-survey/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/lixiong8703/starfall-survey/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
 
 A 2D top-down space survey game for the [make.fun bounty](https://make.fun/bounty/best-space-exploration-game-20261204-1200): **Make the best space exploration game**.
 
