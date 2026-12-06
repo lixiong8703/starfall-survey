@@ -121,11 +121,16 @@ export const PROBE = {
 };
 
 // 离子风暴：云团里有可采集的晶体核心，但在云内会持续掉船体。
+// 半径随任务时间扩张：baseRadius（t=0）→ maxRadius（t=missionSeconds），
+// 逐个吞没外环行星；warnSeconds 是吞没前的预警提前量。
 export const STORM = {
   name: 'ION NEXUS',
   x: 1550,
   y: -1500,
   radius: 430,
+  baseRadius: 430,
+  maxRadius: 1150,
+  warnSeconds: 60,
   nexusRadius: 34,
   resource: 'Storm Crystals',
   value: 18,

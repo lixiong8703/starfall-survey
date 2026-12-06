@@ -2,8 +2,8 @@
 // 操作提示、行动按钮、目标箭头、飘字与横幅，以及标题屏和结算屏。
 // HUD 全部贴边画，中央只留给短暂提示，不挡星图主角。
 
-import { CONFIG, STATION } from './config.js';
-import { distance } from './system.js';
+import { CONFIG, STATION, STORM } from './config.js';
+import { distance, nextStormTarget } from './system.js';
 import { findScanTarget } from './scan.js';
 import * as Mission from './mission.js';
 import * as Input from './input.js';
@@ -131,7 +131,7 @@ function drawBars(ctx, game, time) {
 function drawClockAndCargo(ctx, game) {
   const { mission, system } = game;
   const rows = Object.entries(mission.cargo || {});
-  const bottom = 122 + rows.length * 20 + 24;
+  const bottom = 142 + rows.length * 20 + 24;
   ctx.fillStyle = 'rgba(2,8,18,0.6)';
   ctx.fillRect(968, 8, 300, bottom - 12);
 
@@ -141,14 +141,23 @@ function drawClockAndCargo(ctx, game) {
   text(ctx, 'CREDITS', 1260, 74, 'bold 11px system-ui, sans-serif', '#9fc4e8', 'right');
   text(ctx, `${mission.credits} cr`, 1260, 100, 'bold 26px ui-monospace, monospace', '#ffd76a', 'right');
 
+  // 风暴倒计时行：下一颗将被吞没的行星 + 剩余时间；无目标时显示 STORM SPENT。
+  const next = nextStormTarget(system, mission.elapsed);
+  if (next) {
+    const stormColor = next.secondsLeft > 60 ? '#d9c8ff' : '#ff9a3d';
+    text(ctx, `STORM → ${next.planet.name} ${clockText(next.secondsLeft)}`, 1260, 118, 'bold 13px system-ui, sans-serif', stormColor, 'right');
+  } else {
+    text(ctx, 'STORM SPENT', 1260, 118, 'bold 13px system-ui, sans-serif', '#8ba3b8', 'right');
+  }
+
   rows.forEach(([name, count], i) => {
-    const y = 122 + i * 20;
+    const y = 142 + i * 20;
     text(ctx, name, 980, y, 'bold 13px ui-monospace, monospace', '#dbe7f2');
     text(ctx, `×${count}`, 1260, y, 'bold 13px ui-monospace, monospace', '#dbe7f2', 'right');
   });
 
   const surveyed = system.planets.filter((p) => p.surveyed).length;
-  text(ctx, `SURVEYED ${surveyed}/6`, 1260, 122 + rows.length * 20 + 4, 'bold 12px system-ui, sans-serif', '#7ee2a0', 'right');
+  text(ctx, `SURVEYED ${surveyed}/6`, 1260, 142 + rows.length * 20 + 4, 'bold 12px system-ui, sans-serif', '#7ee2a0', 'right');
   return bottom;
 }
 
@@ -191,7 +200,7 @@ function drawMinimap(ctx, game) {
 
   dot(0, 0, 4, '#ffb347');
   for (const planet of system.planets) {
-    dot(planet.x, planet.y, 3, planet.surveyed ? '#7ee2a0' : planet.color);
+    dot(planet.x, planet.y, 3, planet.surveyed ? '#7ee2a0' : planet.swallowed ? '#5a4a8a' : planet.color);
   }
   dot(STATION.x, STATION.y, 3, '#c7d5e2');
 
@@ -267,7 +276,7 @@ function drawActionButtons(ctx, game, input) {
 function drawObjectiveArrow(ctx, game, time) {
   const { system, ship, camera } = game;
   const candidates = [];
-  for (const planet of system.planets) if (!planet.surveyed) candidates.push(planet);
+  for (const planet of system.planets) if (!planet.surveyed && !planet.swallowed) candidates.push(planet);
   if (system.wreck.revealed && !system.wreck.surveyed) candidates.push(system.wreck);
   if (!system.comet.surveyed) candidates.push(system.comet);
   if (!system.probe.surveyed) candidates.push(system.probe);
@@ -302,6 +311,16 @@ function drawObjectiveArrow(ctx, game, time) {
     let ex = Math.max(46, Math.min(1234, sx));
     let ey = Math.max(46, Math.min(754, sy));
     if (ex > 920 && ey < 258) ey = 258;
+    // 右列时名称/距离两行（ey+26、ey+40）别撞上发现日志面板：
+    // 面板纵向范围与 drawClockAndCargo/drawLog 同口径（货物行下移 20 后
+    // 面板底缘下压，曾把这行标盖住一半，故在此补一道避让）。
+    if (ex > 920) {
+      const cargoRows = Object.entries(game.mission.cargo || {}).length;
+      const logTop = 142 + cargoRows * 20 + 24;
+      const logCount = Math.min(5, (game.mission.log || []).length);
+      const logBottom = logTop + 28 + logCount * 20;
+      if (ey + 46 > logTop - 6 && ey + 20 < logBottom + 6) ey = logBottom - 20;
+    }
     const angle = Math.atan2(sy - 400, sx - 640);
     ctx.save();
     ctx.translate(ex, ey);
@@ -408,11 +427,17 @@ export function drawTitle(ctx, game, input, time) {
   ctx.beginPath();
   ctx.arc(640 + STATION.x * scale, 400 + STATION.y * scale, 4, 0, Math.PI * 2);
   ctx.fill();
+  // 口袋星图里的风暴圈：以初始半径画，示意风暴正在逼近外环。
+  ctx.strokeStyle = 'rgba(177,140,255,0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(640 + STORM.x * scale, 400 + STORM.y * scale, Math.max(4, STORM.baseRadius * scale), 0, Math.PI * 2);
+  ctx.stroke();
   ctx.restore();
 
   text(ctx, 'VESK · TARN · ILYA · KORVAX · THRENODY · HALCYON  +  COMET · ANCIENT PROBE · ION NEXUS', 640, 580, '13px system-ui, sans-serif', '#e8eef5', 'center');
   text(ctx, 'WASD / Arrows — thrust      E — scan a planet      Enter — return early', 640, 620, '16px system-ui, sans-serif', '#b8c9d8', 'center');
-  text(ctx, '6:00 on the clock. Fuel is a decision. The outer ring pays best.', 640, 646, '16px system-ui, sans-serif', '#b8c9d8', 'center');
+  text(ctx, '6:00 on the clock. Fuel is a decision. The storm swallows the outer ring — survey HALCYON before T+03:30.', 640, 646, '16px system-ui, sans-serif', '#b8c9d8', 'center');
 
   ctx.fillStyle = '#c98f2e';
   ctx.fillRect(510, 680, 260, 54);

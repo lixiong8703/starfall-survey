@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js';
-import { createSystem, distance, cometPosition } from './system.js';
+import { CONFIG, STORM } from './config.js';
+import { createSystem, distance, cometPosition, stormRadiusAt, nextStormTarget } from './system.js';
 import { createShip, updateShip } from './ship.js';
 import { createScan, tryStartScan, updateScan, cancelScan } from './scan.js';
 import {
@@ -10,6 +10,7 @@ import {
   missionTick,
   endMission,
   resetMission,
+  formatClock,
 } from './mission.js';
 import {
   createInput,
@@ -175,6 +176,29 @@ export function update(game, dt) {
   if (ceilClock !== game.lastTickSecond) {
     game.lastTickSecond = ceilClock;
     if (mission.clock <= 10) playTick(audio);
+  }
+
+  // 9b. Ion storm expansion: the radius grows with mission time and swallows
+  // the outer ring planet by planet. One 60-second warning per planet.
+  const stormState = system.storm;
+  stormState.radius = stormRadiusAt(mission.elapsed);
+  const next = nextStormTarget(system, mission.elapsed);
+  if (next && next.secondsLeft <= STORM.warnSeconds && stormState.warnTarget !== next.planet.id) {
+    stormState.warnTarget = next.planet.id;
+    addLog(mission, `Storm closing on ${next.planet.name} — ${formatClock(next.secondsLeft)} left`);
+    showBanner(game.banner, 'STORM CLOSING', `${next.planet.name} swallowed in ${formatClock(next.secondsLeft)}`, game.time);
+  }
+  for (const planet of system.planets) {
+    if (planet.surveyed || planet.swallowed) continue;
+    if (distance(planet.x, planet.y, stormState.x, stormState.y) < stormState.radius) {
+      planet.swallowed = true;
+      addLog(mission, `Storm swallowed ${planet.name} — too late to survey`);
+      showBanner(game.banner, 'OUTER RING FALLING', `${planet.name} swallowed by the storm`, game.time);
+      if (scan.active && scan.target === planet) {
+        cancelScan(scan);
+        addLog(mission, 'Scan lost — target swallowed by the storm');
+      }
+    }
   }
 
   // 10. Ship physics and events.

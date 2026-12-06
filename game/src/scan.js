@@ -35,7 +35,7 @@ export function findScanTarget(ship, system) {
     }
   };
   for (const planet of system.planets) {
-    if (!planet.surveyed) consider('planet', planet, planet.radius);
+    if (!planet.surveyed && !planet.swallowed) consider('planet', planet, planet.radius);
   }
   const wreck = system.wreck;
   if (wreck.revealed && !wreck.surveyed) consider('wreck', wreck, wreck.radius);

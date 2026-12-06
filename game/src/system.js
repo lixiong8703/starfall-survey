@@ -43,6 +43,37 @@ export function planetById(system, id) {
   return null;
 }
 
+// 风暴半径是任务时间 elapsed 的纯函数：t=0 时 baseRadius，
+// t=missionSeconds 时 maxRadius，中间线性扩张。不引入新的随机源。
+export function stormRadiusAt(elapsed) {
+  const t = Math.max(0, Math.min(elapsed, CONFIG.missionSeconds));
+  return STORM.baseRadius
+    + (STORM.maxRadius - STORM.baseRadius) * t / CONFIG.missionSeconds;
+}
+
+// 下一颗将被风暴吞没的行星：6 颗行星中未勘测、未被吞没、
+// 且中心距 < maxRadius 的，取被吞没时刻最早的一颗。
+// secondsLeft = 被吞没时刻 − elapsed；最早那颗已过吞没时刻则返回 null。
+export function nextStormTarget(system, elapsed) {
+  let best = null;
+  let bestTime = Infinity;
+  for (const planet of system.planets) {
+    if (planet.surveyed || planet.swallowed) continue;
+    const dist = distance(planet.x, planet.y, system.storm.x, system.storm.y);
+    if (dist >= STORM.maxRadius) continue;
+    const swallowAt = (dist - STORM.baseRadius)
+      / (STORM.maxRadius - STORM.baseRadius) * CONFIG.missionSeconds;
+    if (swallowAt < bestTime) {
+      bestTime = swallowAt;
+      best = planet;
+    }
+  }
+  if (!best) return null;
+  const secondsLeft = bestTime - elapsed;
+  if (secondsLeft < 0) return null;
+  return { planet: best, secondsLeft };
+}
+
 // 生成星野：三档大小，最亮的一档带十字闪。
 function buildStarfield(rand) {
   const palette = ['#ffffff', '#ffffff', '#cfe4ff', '#ffe9c4', '#ffc4b0'];
@@ -100,11 +131,11 @@ export function createSystem() {
     nebulae: NEBULAE,
     asteroids,
     fuelCells: FUEL_CELLS.map((cell) => ({ ...cell, taken: false })),
-    planets: PLANETS.map((planet) => ({ ...planet, surveyed: false })),
+    planets: PLANETS.map((planet) => ({ ...planet, surveyed: false, swallowed: false })),
     wreck: { ...WRECK, revealed: false, surveyed: false },
     comet: { ...COMET, surveyed: false, x: 0, y: 0, vx: 0, vy: 0 },
     probe: { ...PROBE, surveyed: false },
-    storm: { ...STORM, surveyed: false, warned: false },
+    storm: { ...STORM, radius: stormRadiusAt(0), surveyed: false, warned: false, warnTarget: null },
     surveyedCount: 0,
   };
 }

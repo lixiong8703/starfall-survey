@@ -111,6 +111,18 @@ function drawStorm(ctx, storm, time) {
   });
   ctx.setLineDash([]);
 
+  // 吞没前锋亮环：风暴当前半径处的实线亮圈，随半径扩张而外推。
+  ctx.beginPath();
+  ctx.strokeStyle = 'rgba(177,140,255,0.25)';
+  ctx.lineWidth = 8;
+  ctx.arc(0, 0, storm.radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.strokeStyle = 'rgba(220,180,255,0.55)';
+  ctx.lineWidth = 3;
+  ctx.arc(0, 0, storm.radius, 0, Math.PI * 2);
+  ctx.stroke();
+
   const pulse = 1 + Math.sin(time * 3) * 0.12;
   const cr = storm.nexusRadius * 0.55 * pulse;
   ctx.save();
@@ -350,7 +362,16 @@ function drawPlanet(ctx, planet, time) {
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.stroke();
 
+  // 被风暴吞没的行星：盖一层紫色，名字下方标 SWALLOWED。
+  if (planet.swallowed) {
+    ctx.fillStyle = 'rgba(150,110,255,0.35)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   label(ctx, planet.name, 0, -r - 12, '#e8eef5', 13);
+  if (planet.swallowed) label(ctx, 'SWALLOWED', 0, -r + 2, '#d9c8ff', 11);
   if (planet.surveyed) label(ctx, '✓', 0.72 * r, -0.6 * r, '#7ee2a0', 15);
   ctx.restore();
 }

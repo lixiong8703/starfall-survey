@@ -3,7 +3,7 @@
 // 飞船位置、已勘测进度、货物、日志时间戳、粒子全部手工布景，
 // 保证同一场景每次打开都长得一模一样，截图可逐张复现。
 
-import { cometPosition, planetById } from './system.js';
+import { cometPosition, planetById, stormRadiusAt } from './system.js';
 import { addFloater, showBanner } from './hud.js';
 import * as Mission from './mission.js';
 
@@ -127,6 +127,7 @@ function shotCover(game) {
   logAt(mission, 64, 'Surveyed VESK — Ferrite ×18');
   logAt(mission, 108, 'Surveyed TARN — Helium-3 ×22');
   mission.elapsed = 108;
+  game.system.storm.radius = stormRadiusAt(mission.elapsed);
   return true;
 }
 
@@ -172,18 +173,19 @@ function shotScan(game) {
   logAt(mission, 108, 'Surveyed TARN — Helium-3 ×22');
   logAt(mission, 175, 'Scanning ILYA…');
   mission.elapsed = 175;
+  game.system.storm.radius = stormRadiusAt(mission.elapsed);
 
   addFloater(game.floaters, ship.x - 40, ship.y - 60, '+12 Water Ice', '#7ee2a0');
   return true;
 }
 
-// --- 深空图：离子风暴满帧，低油低船体，横幅警告中 ---
+// --- 深空图：风暴满帧，HALCYON 已被吞没，TARN 正在倒计时 ---
 function shotDeep(game) {
   const { mission, ship } = game;
   stageComet(game);
   mission.phase = 'playing';
-  mission.elapsed = 252;
-  mission.clock = 108;
+  mission.elapsed = 300;
+  mission.clock = 60;
 
   stageSurveyed(game, 'VESK', 'Ferrite', 18, 6);
   stageSurveyed(game, 'TARN', 'Helium-3', 22, 12);
@@ -191,9 +193,14 @@ function shotDeep(game) {
   stageSurveyed(game, 'KORVAX', 'Obsidian Glass', 20, 14);
   game.system.wreck.revealed = true;
 
+  // HALCYON 已在 T+03:30 被风暴吞没，下一颗是 TARN。
   const storm = game.system.storm;
-  ship.x = storm.x - 170;
-  ship.y = storm.y + 90;
+  planetById(game.system, 'HALCYON').swallowed = true;
+  storm.warnTarget = 'TARN';
+
+  // 船摆到风暴边缘、HALCYON 外侧；相机让风暴中心、HALCYON 与船同框。
+  ship.x = 2494;
+  ship.y = -997;
   ship.vx = 60;
   ship.vy = -30;
   ship.angle = -0.4;
@@ -201,7 +208,7 @@ function shotDeep(game) {
   ship.thrustPower = 0.8;
   ship.fuel = 31;
   ship.hull = 64;
-  game.cameraOverride = { x: storm.x - 640, y: storm.y - 400 };
+  game.cameraOverride = { x: 1285, y: -1700 };
 
   const rocks = game.system.asteroids;
   const spots = [
@@ -226,11 +233,12 @@ function shotDeep(game) {
   }
 
   logAt(mission, 150, 'Surveyed KORVAX — Obsidian Glass ×20');
-  logAt(mission, 210, 'Wreck signal triangulated');
-  logAt(mission, 252, 'Ion storm — hull taking charge damage');
-  mission.elapsed = 252;
+  logAt(mission, 210, 'Storm swallowed HALCYON — too late to survey');
+  logAt(mission, 252, 'Storm closing on TARN — 00:52 left');
+  mission.elapsed = 300;
+  game.system.storm.radius = stormRadiusAt(mission.elapsed);
 
-  showBanner(game.banner, 'ION STORM', 'Hull draining — harvest fast or fly out', 0, 9999);
+  showBanner(game.banner, 'OUTER RING FALLING', 'HALCYON swallowed — TARN in 00:52', 0, 9999);
   return true;
 }
 
@@ -257,15 +265,22 @@ function shotDebrief(game) {
   mission.hullIntact = false;
   mission.fuelLeft = 40;
 
+  // 终局：HALCYON 与 TARN 均已被风暴吞没。
+  planetById(game.system, 'HALCYON').swallowed = true;
+  planetById(game.system, 'TARN').swallowed = true;
+  game.system.storm.warnTarget = 'TARN';
+
   logAt(mission, 12, 'Departed Meridian Station.');
   logAt(mission, 64, 'Surveyed VESK — Ferrite ×18');
   logAt(mission, 108, 'Surveyed TARN — Helium-3 ×22');
   logAt(mission, 150, 'Surveyed ILYA — Water Ice ×12');
   logAt(mission, 210, 'Surveyed KORVAX — Obsidian Glass ×20');
+  logAt(mission, 210, 'Storm swallowed HALCYON — too late to survey');
   logAt(mission, 250, 'Surveyed THRENODY — Bio Spores ×15');
   logAt(mission, 290, 'Salvaged Relic Shards from SS Meridian Wreck');
   logAt(mission, 330, 'HALLEY-KESTREL — Comet Ice ×16');
   mission.elapsed = 360;
+  game.system.storm.radius = stormRadiusAt(mission.elapsed);
 
   endMission(mission, 'time up');
   return true;
