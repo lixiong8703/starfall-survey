@@ -458,8 +458,8 @@ export function drawDebrief(ctx, game, input) {
   text(ctx, 'SURVEY COMPLETE', 640, 84, 'bold 34px system-ui, sans-serif', '#e8eef5', 'center');
 
   let reasonLine = 'Returned to Meridian Station early';
-  if (mission.reason === 'time up') reasonLine = 'Mission clock reached zero';
-  else if (mission.reason === 'hull lost') reasonLine = 'Hull lost — towed back to Meridian Station';
+  if (mission.endReason === 'time up') reasonLine = 'Mission clock reached zero';
+  else if (mission.endReason === 'hull lost') reasonLine = 'Hull lost — towed back to Meridian Station';
   text(ctx, reasonLine, 640, 112, '16px system-ui, sans-serif', '#9fc4e8', 'center');
 
   panel(ctx, 340, 140, 600, 300);

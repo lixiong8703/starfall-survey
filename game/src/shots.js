@@ -188,7 +188,6 @@ function shotDeep(game) {
   mission.clock = 60;
 
   stageSurveyed(game, 'VESK', 'Ferrite', 18, 6);
-  stageSurveyed(game, 'TARN', 'Helium-3', 22, 12);
   stageSurveyed(game, 'ILYA', 'Water Ice', 12, 8);
   stageSurveyed(game, 'KORVAX', 'Obsidian Glass', 20, 14);
   game.system.wreck.revealed = true;
