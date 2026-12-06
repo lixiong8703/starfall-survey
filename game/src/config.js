@@ -94,4 +94,44 @@ export const NEBULAE = [
   { x: 300, y: -1800, radius: 560, color: '220,150,90' },
 ];
 
-export const STARFIELD_COUNT = 220;
+export const STARFIELD_COUNT = 460;
+
+// The comet: an elliptical circuit of the star, period in seconds. Its
+// position is a pure function of mission time, so every run agrees.
+export const COMET = {
+  name: 'HALLEY-KESTREL',
+  semiMajor: 2050,
+  semiMinor: 1180,
+  period: 230,
+  phase: 2.2,
+  tilt: -0.45,
+  radius: 24,
+  resource: 'Comet Ice',
+  value: 20,
+  stars: 3,
+};
+
+// The ancient probe: a dead machine in the far corner, one rich scan.
+export const PROBE = {
+  name: 'ANCIENT PROBE',
+  x: -1980,
+  y: -1580,
+  radius: 30,
+  resource: 'Ancient Data',
+  value: 22,
+  stars: 3,
+};
+
+// The ion storm: a charged cloud in the deep outer system. Its nexus
+// harvests rich, but the cloud itself eats hull while you sit in it.
+export const STORM = {
+  name: 'ION NEXUS',
+  x: 1550,
+  y: -1500,
+  radius: 430,
+  nexusRadius: 34,
+  resource: 'Storm Crystals',
+  value: 18,
+  stars: 3,
+  hullDrainPerSecond: 3,
+};

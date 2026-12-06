@@ -111,10 +111,21 @@ export function updateShip(ship, input, dt, system, events) {
 }
 
 // Wedge hull, lit portholes and an engine flame that grows with thrust.
+// Drawn at 1.35x the collision radius so the ship holds its own on screen
+// against the planets; physics still uses CONFIG.shipRadius.
 export function drawShip(ctx, ship, time) {
   ctx.save();
   ctx.translate(ship.x, ship.y);
+  // Engine glow halo: the ship carries its own light with it.
+  const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 44);
+  halo.addColorStop(0, 'rgba(140, 200, 255, 0.20)');
+  halo.addColorStop(1, 'rgba(140, 200, 255, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, 44, 0, Math.PI * 2);
+  ctx.fill();
   ctx.rotate(ship.angle);
+  ctx.scale(1.35, 1.35);
 
   if (ship.thrusting) {
     const len = 16 + ship.thrustPower * 22 + Math.sin(time * 40) * 3;
@@ -155,6 +166,18 @@ export function drawShip(ctx, ship, time) {
   ctx.beginPath();
   ctx.arc(4, -3.5, 1.8, 0, Math.PI * 2);
   ctx.arc(4, 3.5, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Blinking nav lights: red port, green starboard, so the wedge reads
+  // as a crewed vessel even in a frozen frame.
+  const blink = 0.5 + 0.5 * Math.sin(time * 4);
+  ctx.fillStyle = `rgba(255, 90, 80, ${0.35 + blink * 0.65})`;
+  ctx.beginPath();
+  ctx.arc(-11, -10, 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = `rgba(110, 255, 160, ${0.35 + (1 - blink) * 0.65})`;
+  ctx.beginPath();
+  ctx.arc(-11, 10, 2, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();

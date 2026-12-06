@@ -1,7 +1,7 @@
 // Starfall Survey — startup and the fixed-step main loop. Wires the system,
 // ship, scanner, mission, renderer, HUD, audio and input together.
 import { CONFIG } from './config.js';
-import { createSystem, distance } from './system.js';
+import { createSystem, distance, cometPosition } from './system.js';
 import { createShip, updateShip } from './ship.js';
 import { createScan, tryStartScan, updateScan, cancelScan } from './scan.js';
 import {
@@ -30,6 +30,11 @@ const STEP = 1 / 60;
 
 function createGame(canvas) {
   const system = createSystem();
+  const cp0 = cometPosition(0);
+  system.comet.x = cp0.x;
+  system.comet.y = cp0.y;
+  system.comet.vx = cp0.vx;
+  system.comet.vy = cp0.vy;
   const game = {
     canvas,
     ctx: canvas.getContext('2d'),
@@ -66,6 +71,7 @@ function resetGame(game) {
 function startMission(game) {
   game.mission.phase = 'playing';
   addLog(game.mission, 'Departed Meridian Station.');
+  addLog(game.mission, 'Survey arrow online — follow the gold marker.');
 }
 
 function syncMissionDerived(game) {
@@ -77,6 +83,15 @@ function update(game, dt) {
   const { mission, ship, scan, input, audio } = game;
   game.time += dt;
   syncMissionDerived(game);
+
+  // The comet rides its ellipse on mission time; keep its position and
+  // heading current so the renderer, scanner and minimap all agree —
+  // including on the title screen, before the mission starts.
+  const cp = cometPosition(game.time);
+  game.system.comet.x = cp.x;
+  game.system.comet.y = cp.y;
+  game.system.comet.vx = cp.vx;
+  game.system.comet.vy = cp.vy;
 
   // Global one-shot keys, handled before the phase switch.
   if (takePressed(input, 'mute')) {
@@ -154,6 +169,49 @@ function update(game, dt) {
   // this point (scan, early return, particles) may run for a dead ship.
   if (mission.phase === 'debrief') return;
 
+  // Engine exhaust: a short particle trail streams off the tail while the
+  // drive burns, so thrust reads in motion and in stills alike.
+  if (ship.thrusting) {
+    const back = ship.angle + Math.PI;
+    for (let i = 0; i < 2; i++) {
+      const jitter = (Math.random() - 0.5) * 0.35;
+      const dir = back + jitter;
+      const speed = 130 + Math.random() * 70;
+      game.particles.push({
+        x: ship.x + Math.cos(back) * 16,
+        y: ship.y + Math.sin(back) * 16,
+        vx: Math.cos(dir) * speed + ship.vx * 0.4,
+        vy: Math.sin(dir) * speed + ship.vy * 0.4,
+        life: 0.45 + Math.random() * 0.3,
+        age: 0,
+        color: Math.random() < 0.4 ? '#7ec8ff' : '#ffb35c',
+        size: 1.6 + Math.random() * 1.8,
+      });
+    }
+  }
+
+  // The ion storm eats hull while the ship sits inside its cloud. One
+  // warning per entry; the drain stops the moment you fly out.
+  const storm = game.system.storm;
+  const inStorm = distance(ship.x, ship.y, storm.x, storm.y) < storm.radius;
+  if (inStorm) {
+    if (!storm.warned) {
+      storm.warned = true;
+      addLog(mission, 'Ion storm — hull taking charge damage');
+      showBanner(game.banner, 'ION STORM', 'Hull draining — harvest fast or fly out', game.time);
+    }
+    ship.hull = Math.max(0, ship.hull - storm.hullDrainPerSecond * dt);
+    syncMissionDerived(game);
+    if (ship.hull <= 0) {
+      ship.alive = false;
+      cancelScan(scan);
+      endMission(mission, 'hull lost');
+      return;
+    }
+  } else if (storm.warned) {
+    storm.warned = false;
+  }
+
   // Meridian Station refuels free: within station radius + 60, fuel tops up.
   const atStation = distance(ship.x, ship.y, game.system.station.x, game.system.station.y)
     < game.system.station.radius + 60;
@@ -199,6 +257,27 @@ function update(game, dt) {
       addLog(mission, 'Salvaged Relic Shards from SS Meridian Wreck');
       addFloater(game.floaters, ship.x, ship.y - 34, '+150 RELIC', '#ffd76a');
       showBanner(game.banner, 'SALVAGE', 'Relic Shards recovered — +150', game.time);
+      playDiscoveryHorn(audio);
+    },
+    onEvent: (target, kind, units) => {
+      addCargo(mission, target.resource, units, target.value);
+      recordDiscovery(mission, {
+        kind: 'event',
+        name: target.name,
+        detail: `${target.resource} ×${units}`,
+        points: units * target.value,
+      });
+      const titles = {
+        comet: 'COMET SURVEYED',
+        probe: 'ANCIENT PROBE',
+        storm: 'STORM HARVEST',
+      };
+      addLog(mission, `${target.name} — ${target.resource} ×${units}`);
+      addFloater(game.floaters, ship.x, ship.y - 34, `+${units} ${target.resource}`, '#ffd76a');
+      showBanner(game.banner, titles[kind] || 'DISCOVERY',
+        `${target.name} — ${target.resource} ×${units}`, game.time);
+      spawnBurst(game.particles, target.x, target.y, '#ffd76a', 22);
+      playCollect(audio);
       playDiscoveryHorn(audio);
     },
     log: (text) => addLog(mission, text),

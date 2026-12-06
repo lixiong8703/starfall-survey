@@ -196,6 +196,28 @@ function drawMinimap(ctx, system, ship) {
     const qy = Math.max(y + 32, Math.min(y + h - 12, py(system.wreck.y)));
     ctx.fillText('?', qx, qy + 4);
   }
+  // Comet (ice-blue dot), probe (gold diamond) and the storm (violet ring).
+  if (!system.comet.surveyed) {
+    ctx.fillStyle = '#aee2ff';
+    ctx.beginPath();
+    ctx.arc(px(system.comet.x), py(system.comet.y), 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (!system.probe.surveyed) {
+    ctx.save();
+    ctx.translate(px(system.probe.x), py(system.probe.y));
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#ffd76a';
+    ctx.fillRect(-3, -3, 6, 6);
+    ctx.restore();
+  }
+  if (!system.storm.surveyed) {
+    ctx.strokeStyle = 'rgba(177, 140, 255, 0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(px(system.storm.x), py(system.storm.y), Math.max(4, system.storm.radius * scale), 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.arc(px(ship.x), py(ship.y), 3, 0, Math.PI * 2);
@@ -258,9 +280,79 @@ function drawActionButtons(ctx, game, input) {
   }
 }
 
+// The survey arrow: the nearest unsurveyed target, always. On screen it
+// gets a pulsing diamond over the body; off screen it becomes a gold
+// arrow on the screen edge with the range, so the first minute of a run
+// is never spent hunting for where to go.
+function drawObjectiveArrow(ctx, game, time) {
+  const { ship, system, camera } = game;
+  const candidates = [];
+  for (const p of system.planets) if (!p.surveyed) candidates.push(p);
+  if (system.wreck.revealed && !system.wreck.surveyed) candidates.push(system.wreck);
+  if (!system.comet.surveyed) candidates.push(system.comet);
+  if (!system.probe.surveyed) candidates.push(system.probe);
+  if (!system.storm.surveyed) candidates.push(system.storm);
+  if (!candidates.length) return;
+  let target = null;
+  let best = Infinity;
+  for (const c of candidates) {
+    const d = distance(ship.x, ship.y, c.x, c.y);
+    if (d < best) {
+      best = d;
+      target = c;
+    }
+  }
+  const sx = target.x - camera.x;
+  const sy = target.y - camera.y;
+  const pulse = 0.7 + 0.3 * Math.sin(time * 3.2);
+  ctx.save();
+  if (sx >= 30 && sx <= 1250 && sy >= 30 && sy <= 770) {
+    // On screen: a breathing diamond above the body.
+    ctx.translate(sx, sy - (target.nexusRadius || target.radius || 30) - 26);
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = '#ffd76a';
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(6, 0);
+    ctx.lineTo(0, 8);
+    ctx.lineTo(-6, 0);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // Off screen: clamp to the frame edge and point outward.
+    const cx = 640;
+    const cy = 400;
+    const ang = Math.atan2(sy - cy, sx - cx);
+    const ex = Math.max(46, Math.min(1234, sx));
+    let ey = Math.max(46, Math.min(754, sy));
+    // The clock/cargo stack owns the top-right; drop the arrow below it.
+    if (ex > 920 && ey < 258) ey = 258;
+    ctx.translate(ex, ey);
+    ctx.rotate(ang);
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = '#ffd76a';
+    ctx.beginPath();
+    ctx.moveTo(14, 0);
+    ctx.lineTo(-8, -8);
+    ctx.lineTo(-8, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.rotate(-ang);
+    ctx.globalAlpha = 1;
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd76a';
+    ctx.fillText(target.name, 0, 26);
+    ctx.fillStyle = '#dbe7f2';
+    ctx.fillText(`${Math.round(best / 10)} km`, 0, 40);
+  }
+  ctx.restore();
+}
+
 export function drawHUD(ctx, game, time) {
   const { ship, mission, system, floaters, banner, camera } = game;
   drawBars(ctx, ship, time);
+  drawObjectiveArrow(ctx, game, time);
   const logTop = drawClockAndCargo(ctx, mission, system);
   drawLog(ctx, mission, logTop);
   drawMinimap(ctx, system, ship);
@@ -365,7 +457,7 @@ export function drawTitle(ctx, game, input, time) {
   ctx.fill();
   ctx.fillStyle = '#e8eef5';
   ctx.font = '13px system-ui, sans-serif';
-  ctx.fillText('VESK · TARN · ILYA · KORVAX · THRENODY · HALCYON', 640, 580);
+  ctx.fillText('VESK · TARN · ILYA · KORVAX · THRENODY · HALCYON  +  COMET · ANCIENT PROBE · ION NEXUS', 640, 580);
 
   ctx.fillStyle = '#b8c9d8';
   ctx.font = '16px system-ui, sans-serif';

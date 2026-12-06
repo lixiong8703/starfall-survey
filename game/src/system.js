@@ -3,7 +3,7 @@
 // one fixed seed, so the system is identical on every load.
 import {
   CONFIG, STAR, STATION, PLANETS, ASTEROID_BELT, WRECK, FUEL_CELLS,
-  NEBULAE, STARFIELD_COUNT,
+  NEBULAE, STARFIELD_COUNT, COMET, PROBE, STORM,
 } from './config.js';
 
 // splitmix32: small deterministic PRNG. Same seed, same system, every run.
@@ -24,6 +24,7 @@ export function splitmix32(seed) {
 export function createSystem() {
   const rand = splitmix32(CONFIG.seed);
 
+  const starColors = ['#ffffff', '#ffffff', '#cfe4ff', '#ffe9c4', '#ffc4b0'];
   const stars = [];
   for (let i = 0; i < STARFIELD_COUNT; i++) {
     const angle = rand() * Math.PI * 2;
@@ -35,6 +36,9 @@ export function createSystem() {
       radius: tier < 0.6 ? 1 : tier < 0.9 ? 1.6 : 2.4,
       alpha: 0.35 + rand() * 0.6,
       twinkle: rand() * Math.PI * 2,
+      color: starColors[Math.floor(rand() * starColors.length)],
+      // Near-layer stars are the bright few that carry a cross sparkle.
+      sparkle: tier >= 0.9,
     });
   }
 
@@ -64,9 +68,30 @@ export function createSystem() {
     asteroids,
     fuelCells,
     wreck: { ...WRECK, revealed: false, surveyed: false },
+    comet: { ...COMET, surveyed: false, x: 0, y: 0, vx: 0, vy: 0 },
+    probe: { ...PROBE, surveyed: false },
+    storm: { ...STORM, surveyed: false, warned: false },
     stars,
     nebulae: NEBULAE,
     surveyedCount: 0,
+  };
+}
+
+// The comet's position on its ellipse at mission time t (seconds), with
+// the velocity direction the tail streams away from. Pure function of t.
+export function cometPosition(t) {
+  const a = COMET.phase + (t / COMET.period) * Math.PI * 2;
+  const ex = Math.cos(a) * COMET.semiMajor;
+  const ey = Math.sin(a) * COMET.semiMinor;
+  const dx = -Math.sin(a) * COMET.semiMajor;
+  const dy = Math.cos(a) * COMET.semiMinor;
+  const cos = Math.cos(COMET.tilt);
+  const sin = Math.sin(COMET.tilt);
+  return {
+    x: ex * cos - ey * sin,
+    y: ex * sin + ey * cos,
+    vx: dx * cos - dy * sin,
+    vy: dx * sin + dy * cos,
   };
 }
 

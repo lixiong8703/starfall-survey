@@ -20,26 +20,30 @@ function scanYield(planet, randValue) {
   return Math.round(base * (0.5 + 0.5 * planet.stars));
 }
 
-// Nearest scannable target within range, or null.
+// Nearest scannable target within range, or null. Beyond the planets and
+// the wreck: the comet (position read off the system, kept current by the
+// main loop), the ancient probe and the ion nexus are one-shot events.
 export function findScanTarget(ship, system) {
   let best = null;
   let bestDist = CONFIG.scanRange;
-  for (const planet of system.planets) {
-    if (planet.surveyed) continue;
-    const d = distance(ship.x, ship.y, planet.x, planet.y)
-      - planet.radius - CONFIG.shipRadius;
+  const consider = (kind, ref, radius) => {
+    const d = distance(ship.x, ship.y, ref.x, ref.y)
+      - radius - CONFIG.shipRadius;
     if (d < bestDist) {
       bestDist = d;
-      best = { kind: 'planet', ref: planet };
+      best = { kind, ref };
     }
+  };
+  for (const planet of system.planets) {
+    if (planet.surveyed) continue;
+    consider('planet', planet, planet.radius);
   }
   if (system.wreck.revealed && !system.wreck.surveyed) {
-    const d = distance(ship.x, ship.y, system.wreck.x, system.wreck.y)
-      - system.wreck.radius - CONFIG.shipRadius;
-    if (d < bestDist) {
-      best = { kind: 'wreck', ref: system.wreck };
-    }
+    consider('wreck', system.wreck, system.wreck.radius);
   }
+  if (!system.comet.surveyed) consider('comet', system.comet, system.comet.radius);
+  if (!system.probe.surveyed) consider('probe', system.probe, system.probe.radius);
+  if (!system.storm.surveyed) consider('storm', system.storm, system.storm.nexusRadius);
   return best;
 }
 
@@ -75,9 +79,14 @@ export function updateScan(scan, ship, system, dt, randValue, hooks) {
       system.surveyedCount += 1;
       if (hooks.onSurveyed) hooks.onSurveyed(target, units);
       maybeRevealWreck(system, hooks.log);
-    } else {
+    } else if (kind === 'wreck') {
       target.surveyed = true;
       if (hooks.onSalvage) hooks.onSalvage(target);
+    } else {
+      // comet / probe / storm: one-shot event targets, same yield shape.
+      const units = scanYield(target, randValue);
+      target.surveyed = true;
+      if (hooks.onEvent) hooks.onEvent(target, kind, units);
     }
   }
 }

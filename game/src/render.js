@@ -109,6 +109,16 @@ function drawPlanet(ctx, planet, time) {
   grad.addColorStop(1, planet.dark);
   ctx.save();
   ctx.translate(planet.x, planet.y);
+  // Atmosphere: a soft halo in the planet's own colour, so the body sits
+  // in glowing space instead of on flat black.
+  const halo = ctx.createRadialGradient(0, 0, r * 0.85, 0, 0, r * 1.55);
+  halo.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  halo.addColorStop(0.72, planet.color + '3d');
+  halo.addColorStop(1, planet.color + '00');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.55, 0, Math.PI * 2);
+  ctx.fill();
   // Back half of the rings first: the disc covers their middle.
   if (planet.kind === 'ringed') {
     ctx.strokeStyle = 'rgba(230, 200, 130, 0.85)';
@@ -131,6 +141,24 @@ function drawPlanet(ctx, planet, time) {
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.clip();
   planetTexture(ctx, planet, time);
+  // Terminator: the night side falls away from the star (the origin), so
+  // every planet is lit from the same direction and reads as a sphere.
+  const away = Math.atan2(planet.y, planet.x);
+  const shade = ctx.createLinearGradient(
+    Math.cos(away) * -r, Math.sin(away) * -r,
+    Math.cos(away) * r, Math.sin(away) * r,
+  );
+  shade.addColorStop(0, 'rgba(0, 0, 16, 0)');
+  shade.addColorStop(0.55, 'rgba(0, 0, 16, 0.12)');
+  shade.addColorStop(1, 'rgba(0, 0, 16, 0.52)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+  // Specular kiss on the star-facing limb.
+  ctx.strokeStyle = 'rgba(255, 244, 214, 0.5)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, r - 1.5, away + Math.PI - 0.7, away + Math.PI + 0.7);
+  ctx.stroke();
   ctx.restore();
   // Front arc of the rings crosses the disc last, so it reads as rings.
   if (planet.kind === 'ringed') {
@@ -193,6 +221,24 @@ function drawStar(ctx, star, time) {
     ctx.arc(star.x, star.y, star.radius * 1.12, a, a + 0.5);
     ctx.stroke();
   }
+  // Corona rays: four long soft beams turning slowly off the limb.
+  ctx.save();
+  ctx.translate(star.x, star.y);
+  ctx.rotate(time * 0.05);
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    const ray = ctx.createLinearGradient(0, 0, star.radius * 2.6, 0);
+    ray.addColorStop(0, 'rgba(255, 214, 120, 0.20)');
+    ray.addColorStop(1, 'rgba(255, 180, 80, 0)');
+    ctx.fillStyle = ray;
+    ctx.beginPath();
+    ctx.moveTo(star.radius * 0.7, -7);
+    ctx.lineTo(star.radius * 2.6, 0);
+    ctx.lineTo(star.radius * 0.7, 7);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
   ctx.fillStyle = '#ffe9b0';
   ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -233,8 +279,15 @@ function drawAsteroid(ctx, rock) {
   ctx.save();
   ctx.translate(rock.x, rock.y);
   ctx.rotate(rock.rot);
-  ctx.fillStyle = '#8d8578';
-  ctx.strokeStyle = '#5c554b';
+  const shade = ctx.createRadialGradient(
+    -rock.radius * 0.4, -rock.radius * 0.4, rock.radius * 0.2,
+    0, 0, rock.radius * 1.15,
+  );
+  shade.addColorStop(0, '#b3a893');
+  shade.addColorStop(0.6, '#8d8578');
+  shade.addColorStop(1, '#575046');
+  ctx.fillStyle = shade;
+  ctx.strokeStyle = '#453f36';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   const n = 7;
@@ -247,7 +300,142 @@ function drawAsteroid(ctx, rock) {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
+  // Craters: two shadowed pits so the rock reads as a body, not a polygon.
+  ctx.fillStyle = 'rgba(40, 35, 28, 0.55)';
+  ctx.beginPath();
+  ctx.arc(rock.radius * 0.25, -rock.radius * 0.15, rock.radius * 0.22, 0, Math.PI * 2);
+  ctx.arc(-rock.radius * 0.35, rock.radius * 0.3, rock.radius * 0.15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 240, 210, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(rock.radius * 0.25, -rock.radius * 0.15, rock.radius * 0.22, Math.PI * 0.9, Math.PI * 1.6);
+  ctx.stroke();
   ctx.restore();
+}
+
+function drawComet(ctx, comet, time) {
+  const speed = Math.hypot(comet.vx, comet.vy) || 1;
+  const tx = -comet.vx / speed;
+  const ty = -comet.vy / speed;
+  // Tail: a tapering fan of streaming ice behind the head.
+  for (let i = 10; i >= 1; i--) {
+    const f = i / 10;
+    const cx = comet.x + tx * f * 210;
+    const cy = comet.y + ty * f * 210;
+    const r = 4 + f * 17;
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    grad.addColorStop(0, `rgba(170, 225, 255, ${0.16 * (1 - f * 0.55)})`);
+    grad.addColorStop(1, 'rgba(170, 225, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const head = ctx.createRadialGradient(
+    comet.x - 6, comet.y - 6, 2, comet.x, comet.y, comet.radius,
+  );
+  head.addColorStop(0, '#ffffff');
+  head.addColorStop(0.55, '#cfeaff');
+  head.addColorStop(1, '#7fb2d9');
+  ctx.fillStyle = head;
+  ctx.beginPath();
+  ctx.arc(comet.x, comet.y, comet.radius, 0, Math.PI * 2);
+  ctx.fill();
+  const glowPulse = 0.75 + 0.25 * Math.sin(time * 2.4);
+  ctx.strokeStyle = `rgba(190, 235, 255, ${0.55 * glowPulse})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(comet.x, comet.y, comet.radius + 5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#dff2ff';
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(comet.surveyed ? '✓ HALLEY-KESTREL' : 'HALLEY-KESTREL', comet.x, comet.y - comet.radius - 14);
+}
+
+function drawProbe(ctx, probe, time) {
+  ctx.save();
+  ctx.translate(probe.x, probe.y);
+  // Solar wings and a dish: a dead machine still catching the light.
+  ctx.fillStyle = '#3d5a80';
+  ctx.strokeStyle = '#9fc4e8';
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(-34, -7, 22, 14);
+  ctx.strokeRect(-34, -7, 22, 14);
+  ctx.fillRect(12, -7, 22, 14);
+  ctx.strokeRect(12, -7, 22, 14);
+  ctx.fillStyle = '#c7d5e2';
+  ctx.beginPath();
+  ctx.arc(0, 0, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#e8eef5';
+  ctx.beginPath();
+  ctx.arc(0, -14, 9, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+  const blink = 0.5 + 0.5 * Math.sin(time * 2.2);
+  ctx.fillStyle = probe.surveyed ? '#7ee2a0' : `rgba(255, 110, 90, ${0.35 + blink * 0.65})`;
+  ctx.beginPath();
+  ctx.arc(0, -4, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#ffd76a';
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(probe.surveyed ? '✓ ANCIENT PROBE' : 'ANCIENT PROBE', probe.x, probe.y - 30);
+}
+
+function drawStorm(ctx, storm, time) {
+  // The cloud: layered violet-cyan wash with slow swirling arcs, and the
+  // bright nexus crystal at its heart.
+  for (const [scale, alpha] of [[1, 0.13], [0.66, 0.17], [0.4, 0.2]]) {
+    const grad = ctx.createRadialGradient(
+      storm.x, storm.y, 0, storm.x, storm.y, storm.radius * scale,
+    );
+    grad.addColorStop(0, `rgba(150, 110, 255, ${alpha})`);
+    grad.addColorStop(0.7, `rgba(90, 200, 255, ${alpha * 0.7})`);
+    grad.addColorStop(1, 'rgba(90, 200, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(storm.x, storm.y, storm.radius * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.save();
+  ctx.translate(storm.x, storm.y);
+  for (let ring = 0; ring < 3; ring++) {
+    const rr = storm.radius * (0.35 + ring * 0.24);
+    ctx.strokeStyle = `rgba(190, 160, 255, ${0.30 - ring * 0.07})`;
+    ctx.lineWidth = 3 - ring * 0.6;
+    ctx.setLineDash([46, 30]);
+    ctx.lineDashOffset = time * (14 + ring * 9) * (ring % 2 ? -1 : 1);
+    ctx.beginPath();
+    ctx.arc(0, 0, rr, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  // Nexus crystal.
+  const pulse = 1 + Math.sin(time * 3) * 0.12;
+  ctx.rotate(time * 0.6);
+  ctx.fillStyle = '#b18cff';
+  ctx.strokeStyle = '#e6dcff';
+  ctx.lineWidth = 1.5;
+  const nr = storm.nexusRadius * 0.55 * pulse;
+  ctx.beginPath();
+  ctx.moveTo(0, -nr);
+  ctx.lineTo(nr * 0.7, 0);
+  ctx.lineTo(0, nr);
+  ctx.lineTo(-nr * 0.7, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#d9c8ff';
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(storm.surveyed ? '✓ ION NEXUS' : 'ION NEXUS', storm.x, storm.y - storm.nexusRadius - 12);
+  ctx.fillStyle = 'rgba(255, 150, 130, 0.9)';
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.fillText('⚠ HULL RISK', storm.x, storm.y + storm.nexusRadius + 22);
 }
 
 function drawWreck(ctx, wreck, time) {
@@ -348,7 +536,11 @@ export function drawWorld(ctx, game, time) {
   const width = CONFIG.canvasWidth;
   const height = CONFIG.canvasHeight;
 
-  ctx.fillStyle = '#04060f';
+  const bg = ctx.createLinearGradient(0, 0, 0, height);
+  bg.addColorStop(0, '#060a1a');
+  bg.addColorStop(0.55, '#04060f');
+  bg.addColorStop(1, '#02030a');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
 
   ctx.save();
@@ -356,26 +548,51 @@ export function drawWorld(ctx, game, time) {
 
   for (const neb of system.nebulae) {
     const grad = ctx.createRadialGradient(neb.x, neb.y, 0, neb.x, neb.y, neb.radius);
-    grad.addColorStop(0, `rgba(${neb.color}, 0.14)`);
+    grad.addColorStop(0, `rgba(${neb.color}, 0.20)`);
     grad.addColorStop(1, `rgba(${neb.color}, 0)`);
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(neb.x, neb.y, neb.radius, 0, Math.PI * 2);
+    ctx.fill();
+    // A denser core knot gives the cloud a centre of gravity.
+    const core = ctx.createRadialGradient(
+      neb.x, neb.y, 0, neb.x, neb.y, neb.radius * 0.45,
+    );
+    core.addColorStop(0, `rgba(${neb.color}, 0.22)`);
+    core.addColorStop(1, `rgba(${neb.color}, 0)`);
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(neb.x, neb.y, neb.radius * 0.45, 0, Math.PI * 2);
     ctx.fill();
   }
 
   for (const s of system.stars) {
     const tw = 0.7 + 0.3 * Math.sin(time * 1.5 + s.twinkle);
     ctx.globalAlpha = s.alpha * tw;
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = s.color || '#ffffff';
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
     ctx.fill();
+    if (s.sparkle) {
+      // Cross sparkle on the bright near stars: four short rays.
+      const len = s.radius * 4.2;
+      ctx.strokeStyle = s.color || '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(s.x - len, s.y);
+      ctx.lineTo(s.x + len, s.y);
+      ctx.moveTo(s.x, s.y - len);
+      ctx.lineTo(s.x, s.y + len);
+      ctx.stroke();
+    }
   }
   ctx.globalAlpha = 1;
 
+  drawStorm(ctx, system.storm, time);
   drawStar(ctx, system.star, time);
   for (const planet of system.planets) drawPlanet(ctx, planet, time);
+  drawComet(ctx, system.comet, time);
+  drawProbe(ctx, system.probe, time);
   drawStation(ctx, system.station, time);
   for (const rock of system.asteroids) {
     if (rock.alive) drawAsteroid(ctx, rock);
