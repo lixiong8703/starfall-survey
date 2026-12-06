@@ -234,7 +234,7 @@ function shotDeep(game) {
 
   logAt(mission, 150, 'Surveyed KORVAX — Obsidian Glass ×20');
   logAt(mission, 210, 'Storm swallowed HALCYON — too late to survey');
-  logAt(mission, 252, 'Storm closing on TARN — 00:52 left');
+  logAt(mission, 300, 'Storm closing on TARN — 00:52 left');
   mission.elapsed = 300;
   game.system.storm.radius = stormRadiusAt(mission.elapsed);
 
