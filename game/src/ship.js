@@ -1,8 +1,11 @@
-// Starfall Survey — the survey ship: arcade thrust physics, fuel, hull,
-// asteroid collisions, fuel-cell pickups and the wedge silhouette.
+// ship.js — 勘测船的状态、物理更新与本体绘制。
+// 物理是街机手感：推力加速、惯性滑行、阻尼封顶；
+// 燃料一边烧一边靠太阳能慢慢回，烧到底会锁推进直到攒够解锁线。
+
 import { CONFIG } from './config.js';
 import { distance } from './system.js';
 
+// 出生点在母站旁边，船头朝上。
 export function createShip() {
   return {
     x: 600,
@@ -16,28 +19,36 @@ export function createShip() {
     thrustLocked: false,
     thrustPower: 0,
     alive: true,
+    hitCooldown: 0,
     spawnX: 600,
     spawnY: 150,
   };
 }
 
-// One fixed step (dt = 1/60). input: {ax, ay} thrust direction, -1..1.
-// events: {onAsteroidHit, onFuelCell, onHullLost} callbacks the game wires up.
+// 把角度差归一化到 [-π, π]，转向时永远走近路。
+function shortestAngleDiff(from, to) {
+  let diff = (to - from) % (Math.PI * 2);
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+}
+
+// 推进、太阳能回充、漂移、转向，以及小行星碰撞和燃料舱拾取。
+// 撞击/拾取/船毁不直接改任务状态，全部通过 events 回调报给 main。
 export function updateShip(ship, input, dt, system, events) {
   if (!ship.alive) return;
 
-  // Hysteresis lock (S-9): once the tank hits empty, thrust stays off
-  // until solar has banked thrustResumeFuel — fuel 0 means drift only,
-  // no flicker-thrust on the solar trickle.
   if (ship.fuel <= 0) ship.thrustLocked = true;
+  if (ship.hitCooldown > 0) ship.hitCooldown -= dt;
 
+  // --- 推进与耗油 ---
   const mag = Math.hypot(input.ax, input.ay);
   ship.thrusting = mag > 0.1 && ship.fuel > 0 && !ship.thrustLocked;
   if (ship.thrusting) {
-    const nx = input.ax / mag;
-    const ny = input.ay / mag;
-    ship.vx += nx * CONFIG.thrustAccel * dt;
-    ship.vy += ny * CONFIG.thrustAccel * dt;
+    const dirX = input.ax / mag;
+    const dirY = input.ay / mag;
+    ship.vx += dirX * CONFIG.thrustAccel * dt;
+    ship.vy += dirY * CONFIG.thrustAccel * dt;
     ship.thrustPower = Math.min(1, mag);
     ship.fuel = Math.max(0, ship.fuel - CONFIG.fuelBurnPerSecond * dt);
     if (ship.fuel <= 0) ship.thrustLocked = true;
@@ -45,137 +56,142 @@ export function updateShip(ship, input, dt, system, events) {
     ship.thrustPower = 0;
   }
 
-  // Solar trickle: stronger near the star, so an empty tank is never a dead end.
-  const starDist = distance(ship.x, ship.y, system.star.x, system.star.y);
-  const solar = starDist < CONFIG.solarNearStarRange
+  // --- 太阳能回充：靠近恒星充得快 ---
+  const starDist = Math.hypot(ship.x, ship.y);
+  const solarRate = starDist < CONFIG.solarNearStarRange
     ? CONFIG.solarNearStarPerSecond
     : CONFIG.solarPerSecond;
-  ship.fuel = Math.min(CONFIG.fuelMax, ship.fuel + solar * dt);
+  ship.fuel = Math.min(CONFIG.fuelMax, ship.fuel + solarRate * dt);
 
-  // Inertia: the ship keeps drifting with no thrust, gently damped.
-  ship.vx *= Math.pow(CONFIG.damping, dt * 60);
-  ship.vy *= Math.pow(CONFIG.damping, dt * 60);
+  // --- 阻尼、限速、位移 ---
+  const dampFactor = Math.pow(CONFIG.damping, dt * 60);
+  ship.vx *= dampFactor;
+  ship.vy *= dampFactor;
   const speed = Math.hypot(ship.vx, ship.vy);
   if (speed > CONFIG.maxSpeed) {
-    ship.vx = (ship.vx / speed) * CONFIG.maxSpeed;
-    ship.vy = (ship.vy / speed) * CONFIG.maxSpeed;
+    const scale = CONFIG.maxSpeed / speed;
+    ship.vx *= scale;
+    ship.vy *= scale;
   }
   ship.x += ship.vx * dt;
   ship.y += ship.vy * dt;
 
-  // The nose eases toward the velocity direction while moving.
+  // --- 船头平滑追向速度方向 ---
   if (speed > 20) {
-    const target = Math.atan2(ship.vy, ship.vx);
-    let diff = target - ship.angle;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    ship.angle += Math.max(-3.2 * dt, Math.min(3.2 * dt, diff));
+    const targetAngle = Math.atan2(ship.vy, ship.vx);
+    const diff = shortestAngleDiff(ship.angle, targetAngle);
+    const maxTurn = 3.2 * dt;
+    const turn = Math.max(-maxTurn, Math.min(maxTurn, diff));
+    ship.angle += turn;
   }
 
-  // Asteroid belt: a hit costs hull, shatters the rock and bounces the ship.
+  // --- 小行星碰撞：岩石碎掉、船被弹开、船体扣血 ---
   for (const rock of system.asteroids) {
-    if (!rock.alive) continue;
     if (rock.cooldown > 0) rock.cooldown -= dt;
-    const d = distance(ship.x, ship.y, rock.x, rock.y);
-    if (d < rock.radius + CONFIG.shipRadius && rock.cooldown <= 0) {
-      rock.alive = false;
-      rock.cooldown = CONFIG.asteroidCooldownSeconds;
-      ship.hull = Math.max(0, ship.hull - CONFIG.asteroidDamage);
-      const nx = (ship.x - rock.x) / (d || 1);
-      const ny = (ship.y - rock.y) / (d || 1);
-      ship.vx = nx * 220;
-      ship.vy = ny * 220;
-      if (events.onAsteroidHit) events.onAsteroidHit(rock, nx, ny);
-      if (ship.hull <= 0) {
-        ship.alive = false;
-        if (events.onHullLost) events.onHullLost();
-      }
+    if (!rock.alive) continue;
+    const gap = distance(ship.x, ship.y, rock.x, rock.y);
+    if (gap >= rock.radius + CONFIG.shipRadius) continue;
+    if (ship.hitCooldown > 0 || rock.cooldown > 0) continue;
+    rock.alive = false;
+    rock.cooldown = CONFIG.asteroidCooldownSeconds;
+    ship.hitCooldown = CONFIG.asteroidCooldownSeconds;
+    ship.hull = Math.max(0, ship.hull - CONFIG.asteroidDamage);
+    let nx = ship.x - rock.x;
+    let ny = ship.y - rock.y;
+    const len = Math.hypot(nx, ny) || 1;
+    nx /= len;
+    ny /= len;
+    ship.vx = nx * 220;
+    ship.vy = ny * 220;
+    if (events && typeof events.onAsteroidHit === 'function') {
+      events.onAsteroidHit(rock, nx, ny);
+    }
+    if (ship.hull <= 0) {
+      ship.alive = false;
+      if (events && typeof events.onHullLost === 'function') events.onHullLost();
+      return;
     }
   }
 
-  // Drifting fuel cells: touch one, +30 fuel.
+  // --- 燃料舱拾取 ---
   for (const cell of system.fuelCells) {
     if (cell.taken) continue;
     if (distance(ship.x, ship.y, cell.x, cell.y) < CONFIG.shipRadius + 22) {
       cell.taken = true;
       ship.fuel = Math.min(CONFIG.fuelMax, ship.fuel + CONFIG.fuelCellBonus);
-      if (events.onFuelCell) events.onFuelCell(cell);
+      if (events && typeof events.onFuelCell === 'function') events.onFuelCell(cell);
     }
   }
 
-  // Solar trickle (and any fuel-cell pickup above) can bank enough to
-  // release the thrust lock; station refuel in main.js tops up the same way.
+  // --- 迟滞锁释放：攒够解锁线才恢复推进 ---
   if (ship.thrustLocked && ship.fuel >= CONFIG.thrustResumeFuel) {
     ship.thrustLocked = false;
   }
 }
 
-// Wedge hull, lit portholes and an engine flame that grows with thrust.
-// Drawn at 1.35x the collision radius so the ship holds its own on screen
-// against the planets; physics still uses CONFIG.shipRadius.
+// 画船：引擎辉光晕打底，楔形船体，推进时拖一条渐变尾焰，
+// 左右舷导航灯红绿交替闪。
 export function drawShip(ctx, ship, time) {
   ctx.save();
   ctx.translate(ship.x, ship.y);
-  // Engine glow halo: the ship carries its own light with it.
-  const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 44);
-  halo.addColorStop(0, 'rgba(140, 200, 255, 0.20)');
-  halo.addColorStop(1, 'rgba(140, 200, 255, 0)');
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(0, 0, 44, 0, Math.PI * 2);
-  ctx.fill();
+
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 44);
+  glow.addColorStop(0, 'rgba(140,200,255,0.20)');
+  glow.addColorStop(1, 'rgba(140,200,255,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(-44, -44, 88, 88);
+
   ctx.rotate(ship.angle);
   ctx.scale(1.35, 1.35);
 
   if (ship.thrusting) {
-    const len = 16 + ship.thrustPower * 22 + Math.sin(time * 40) * 3;
-    const grad = ctx.createLinearGradient(-14, 0, -14 - len, 0);
-    grad.addColorStop(0, 'rgba(255, 210, 120, 0.95)');
-    grad.addColorStop(0.5, 'rgba(255, 140, 60, 0.8)');
-    grad.addColorStop(1, 'rgba(255, 80, 30, 0)');
-    ctx.fillStyle = grad;
+    const flameLen = 16 + ship.thrustPower * 22 + Math.sin(time * 40) * 3;
+    const flame = ctx.createLinearGradient(-14, 0, -14 - flameLen, 0);
+    flame.addColorStop(0, 'rgba(255,210,120,0.95)');
+    flame.addColorStop(0.5, 'rgba(255,140,60,0.8)');
+    flame.addColorStop(1, 'rgba(255,80,30,0)');
+    ctx.fillStyle = flame;
     ctx.beginPath();
     ctx.moveTo(-12, -5);
-    ctx.lineTo(-14 - len, 0);
+    ctx.lineTo(-14 - flameLen, 0);
     ctx.lineTo(-12, 5);
     ctx.closePath();
     ctx.fill();
   }
 
-  ctx.fillStyle = '#dfe6ee';
-  ctx.strokeStyle = '#7d8ea3';
-  ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(20, 0);
   ctx.lineTo(-12, -11);
   ctx.lineTo(-7, 0);
   ctx.lineTo(-12, 11);
   ctx.closePath();
+  ctx.fillStyle = '#dfe6ee';
   ctx.fill();
+  ctx.strokeStyle = '#7d8ea3';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  ctx.fillStyle = '#2c4a6b';
   ctx.beginPath();
   ctx.moveTo(10, 0);
   ctx.lineTo(-4, -5);
   ctx.lineTo(-4, 5);
   ctx.closePath();
+  ctx.fillStyle = '#2c4a6b';
   ctx.fill();
 
   ctx.fillStyle = '#ffd76a';
-  ctx.beginPath();
-  ctx.arc(4, -3.5, 1.8, 0, Math.PI * 2);
-  ctx.arc(4, 3.5, 1.8, 0, Math.PI * 2);
-  ctx.fill();
+  for (const wy of [-3.5, 3.5]) {
+    ctx.beginPath();
+    ctx.arc(4, wy, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // Blinking nav lights: red port, green starboard, so the wedge reads
-  // as a crewed vessel even in a frozen frame.
   const blink = 0.5 + 0.5 * Math.sin(time * 4);
-  ctx.fillStyle = `rgba(255, 90, 80, ${0.35 + blink * 0.65})`;
+  ctx.fillStyle = `rgba(255,90,80,${0.35 + blink * 0.65})`;
   ctx.beginPath();
   ctx.arc(-11, -10, 2, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = `rgba(110, 255, 160, ${0.35 + (1 - blink) * 0.65})`;
+  ctx.fillStyle = `rgba(110,255,160,${0.35 + (1 - blink) * 0.65})`;
   ctx.beginPath();
   ctx.arc(-11, 10, 2, 0, Math.PI * 2);
   ctx.fill();
