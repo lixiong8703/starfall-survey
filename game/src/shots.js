@@ -86,7 +86,7 @@ function shotCover(game) {
   mission.phase = 'playing';
   mission.elapsed = 108;
   mission.clock = 252;
-  game.cameraOverride = { x: 40, y: -740 };
+  game.cameraOverride = { x: 110, y: -740 };
 
   ship.x = 350;
   ship.y = -420;
