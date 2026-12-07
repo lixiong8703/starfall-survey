@@ -74,42 +74,66 @@ function particle(game, fields) {
   game.particles.push({ vx: 0, vy: 0, age: 0, ...fields });
 }
 
-// --- 封面：TARN 旁推进中的船，已扫两颗，日志三条 ---
+// --- 封面：满帧海报——大行星 + 大飞船 + 彗星斜穿 + 恒星辉光 + 母站同框 ---
 function shotCover(game) {
   const { mission, ship } = game;
   stageComet(game);
+  // 彗星截图冻结摆位（沿用 stageComet 后的手动覆盖先例）。
+  game.system.comet.x = 235;
+  game.system.comet.y = -610;
+  game.system.comet.vx = 150;
+  game.system.comet.vy = 95;
   mission.phase = 'playing';
   mission.elapsed = 108;
   mission.clock = 252;
+  game.cameraOverride = { x: 40, y: -740 };
 
-  ship.x = 700;
-  ship.y = -540;
-  ship.vx = 120;
-  ship.vy = -20;
-  ship.angle = -0.35;
+  ship.x = 350;
+  ship.y = -420;
+  ship.vx = 175;
+  ship.vy = -62;
+  ship.angle = -0.30;
   ship.thrusting = true;
   ship.thrustPower = 1;
   ship.fuel = 83;
   ship.hull = 100;
 
+  game.system.nebulae[0].x = 430;
+  game.system.nebulae[0].y = -480;
+
   const back = ship.angle + Math.PI;
-  for (let i = 0; i < 16; i += 1) {
-    const d = 20 + i * 9;
+  const perp = back + Math.PI / 2;
+  for (let i = 0; i < 26; i += 1) {
+    const d = 18 + i * 8;
+    const jitter = ((i % 3) - 1) * 3;
     particle(game, {
-      x: ship.x + Math.cos(back) * d + ((i % 3) - 1) * 3,
-      y: ship.y + Math.sin(back) * d + (((i + 1) % 3) - 1) * 3,
+      x: ship.x + Math.cos(back) * d + Math.cos(perp) * jitter,
+      y: ship.y + Math.sin(back) * d + Math.sin(perp) * jitter,
       life: 1,
-      age: i / 22,
+      age: (i / 26) * 0.8,
       color: i % 3 === 0 ? '#7ec8ff' : '#ffb35c',
       size: 1.8 + (i % 4) * 0.7,
     });
   }
 
-  const rocks = game.system.asteroids;
-  if (rocks[3]) { rocks[3].x = 215; rocks[3].y = -330; }
-  if (rocks[4]) { rocks[4].x = 1155; rocks[4].y = -255; }
+  const stardustColors = ['#ffffff', '#cfe4ff', '#ffe9b0', '#ffffff'];
+  for (let i = 0; i < 46; i += 1) {
+    particle(game, {
+      x: 60 + ((i * 271) % 1240),
+      y: -720 + ((i * 389) % 700),
+      life: 1,
+      age: (i % 5) / 10,
+      color: stardustColors[i % 4],
+      size: 1 + (i % 3) * 0.6,
+    });
+  }
 
-  for (let i = 0; i < 8; i += 1) {
+  const rocks = game.system.asteroids;
+  if (rocks[3]) { rocks[3].x = 1230; rocks[3].y = -140; }
+  if (rocks[4]) { rocks[4].x = 90; rocks[4].y = -180; }
+  if (rocks[5]) { rocks[5].x = 1150; rocks[5].y = -700; }
+
+  for (let i = 0; i < 12; i += 1) {
     const a = -0.5 + i * 0.22;
     particle(game, {
       x: 980 + Math.cos(a) * 185,

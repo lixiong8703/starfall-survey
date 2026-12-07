@@ -135,14 +135,14 @@ export function drawShip(ctx, ship, time) {
   ctx.save();
   ctx.translate(ship.x, ship.y);
 
-  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 44);
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 56);
   glow.addColorStop(0, 'rgba(140,200,255,0.20)');
   glow.addColorStop(1, 'rgba(140,200,255,0)');
   ctx.fillStyle = glow;
-  ctx.fillRect(-44, -44, 88, 88);
+  ctx.fillRect(-56, -56, 112, 112);
 
   ctx.rotate(ship.angle);
-  ctx.scale(1.35, 1.35);
+  ctx.scale(1.7, 1.7);
 
   if (ship.thrusting) {
     const flameLen = 16 + ship.thrustPower * 22 + Math.sin(time * 40) * 3;
