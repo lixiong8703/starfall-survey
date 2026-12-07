@@ -86,7 +86,7 @@ function shotCover(game) {
   mission.phase = 'playing';
   mission.elapsed = 108;
   mission.clock = 252;
-  game.cameraOverride = { x: 110, y: -740 };
+  game.cameraOverride = { x: 140, y: -715 };
 
   ship.x = 350;
   ship.y = -420;
@@ -119,8 +119,8 @@ function shotCover(game) {
   const stardustColors = ['#ffffff', '#cfe4ff', '#ffe9b0', '#ffffff'];
   for (let i = 0; i < 46; i += 1) {
     particle(game, {
-      x: 60 + ((i * 271) % 1240),
-      y: -720 + ((i * 389) % 700),
+      x: 60 + ((i * 271 + i * i * 53) % 1240),
+      y: -720 + ((i * 389 + i * i * 97) % 700),
       life: 1,
       age: (i % 5) / 10,
       color: stardustColors[i % 4],
